@@ -1,0 +1,108 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<title>المجلس المصغّر | جولة 360°</title>
+<style>
+  :root { --ink:#2b2520; --paper:#f6f1e8; --line:rgba(43,37,32,.14); }
+  html,body { margin:0; height:100%; overflow:hidden; background:#1c1915; color:var(--ink);
+    font-family:"Noto Kufi Arabic","Noto Sans Arabic","Segoe UI",Tahoma,sans-serif; }
+  canvas { display:block; touch-action:none; cursor:grab; }
+  #bar { position:fixed; inset:0 0 auto 0; display:flex; align-items:center; gap:10px; padding:12px 16px;
+    padding-top:max(12px, env(safe-area-inset-top)); pointer-events:none; z-index:5; }
+  #title { pointer-events:auto; background:rgba(246,241,232,.92); border:1px solid var(--line); border-radius:12px; padding:8px 14px; }
+  #title b { display:block; font-size:16px; } #title span { font-size:12px; opacity:.7; }
+  .sp { flex:1; }
+  .btn { pointer-events:auto; border:1px solid var(--line); background:rgba(246,241,232,.92); color:var(--ink);
+    border-radius:12px; padding:10px 14px; font:inherit; font-size:14px; cursor:pointer; text-decoration:none; }
+  .hot { position:fixed; z-index:4; transform:translate(-50%,-50%); width:54px; height:54px; border-radius:50%;
+    border:2px solid #fff; background:rgba(43,37,32,.45); color:#fff; font-size:22px; cursor:pointer;
+    display:flex; align-items:center; justify-content:center; box-shadow:0 2px 10px rgba(0,0,0,.3); }
+  .hot:hover { background:rgba(138,90,59,.85); }
+  .hot small { position:absolute; top:58px; white-space:nowrap; font-size:12px; background:rgba(246,241,232,.92);
+    color:var(--ink); border-radius:8px; padding:2px 8px; }
+  #fade { position:fixed; inset:0; background:#f6f1e8; opacity:1; pointer-events:none; transition:opacity .35s; z-index:3; }
+</style>
+<script type="importmap">{ "imports": { "three": "./lib/three.module.js" } }</script>
+</head>
+<body>
+<div id="bar">
+  <div id="title"><b>المجلس المصغّر · جولة 360°</b><span id="where"></span></div>
+  <div class="sp"></div>
+  <a class="btn" href="index.html">التجوال الحر</a>
+</div>
+<div id="fade"></div>
+<script type="module">
+import * as THREE from "three";
+// node positions in plan metres (origin SW corner, +y north); images rendered at eye height 1.6 m
+const NODES = {
+  door:   { x: 2.00, y: 0.65, label: "عند الباب" },
+  side:   { x: 2.62, y: 1.30, label: "بجانب طاولة الضيافة" },
+  center: { x: 2.00, y: 2.45, label: "وسط المجلس" },
+  window: { x: 2.00, y: 4.62, label: "قرب النافذة" },
+};
+const LINKS = { door: ["center", "side"], side: ["door", "center"], center: ["door", "side", "window"], window: ["center"] };
+
+const renderer = new THREE.WebGLRenderer({ antialias: true });
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2)); renderer.setSize(innerWidth, innerHeight);
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+document.body.appendChild(renderer.domElement);
+const scene = new THREE.Scene();
+const camera = new THREE.PerspectiveCamera(75, innerWidth / innerHeight, 0.1, 100);
+camera.rotation.order = "YXZ";
+const geo = new THREE.SphereGeometry(50, 96, 64); geo.scale(-1, 1, 1);
+const mat = new THREE.MeshBasicMaterial(); const sphere = new THREE.Mesh(geo, mat);
+// Blender equirect: image centre = camera forward (north). Three sphere u=0.5 faces +X, so turn it to face -Z (north).
+sphere.rotation.y = -Math.PI / 2;
+scene.add(sphere);
+const loader = new THREE.TextureLoader(); const cache = {};
+let yaw = 0, pitch = 0, current = null;
+const hots = [];
+
+function go(name) {
+  const fade = document.getElementById("fade"); fade.style.opacity = 1;
+  const t = cache[name] || (cache[name] = loader.loadAsync(`pano/${name}.jpg`));
+  t.then(tex => {
+    tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 8;
+    mat.map = tex; mat.needsUpdate = true; current = name;
+    document.getElementById("where").textContent = NODES[name].label;
+    hots.forEach(h => h.el.remove()); hots.length = 0;
+    for (const n of LINKS[name]) {
+      const a = NODES[name], b = NODES[n];
+      const el = document.createElement("button"); el.className = "hot"; el.innerHTML = `⬤<small>${b.label}</small>`;
+      el.onclick = () => go(n); document.body.appendChild(el);
+      // direction in three space: plan (dx, dy) -> (dx, 0, -dy), slightly below horizon
+      hots.push({ el, v: new THREE.Vector3(b.x - a.x, -0.9, -(b.y - a.y)).normalize().multiplyScalar(10) });
+    }
+    setTimeout(() => fade.style.opacity = 0, 60);
+    for (const n of LINKS[name]) cache[n] ||= loader.loadAsync(`pano/${n}.jpg`);   // prefetch neighbours
+  });
+}
+
+let drag = null;
+renderer.domElement.addEventListener("pointerdown", e => { drag = { x: e.clientX, y: e.clientY }; });
+addEventListener("pointermove", e => {
+  if (!drag) return; const k = 0.0035 * (75 / camera.fov) * 0.9;
+  yaw += (e.clientX - drag.x) * k; pitch = Math.max(-1.4, Math.min(1.4, pitch + (e.clientY - drag.y) * k));
+  drag = { x: e.clientX, y: e.clientY };
+});
+addEventListener("pointerup", () => drag = null);
+addEventListener("wheel", e => { camera.fov = Math.max(35, Math.min(95, camera.fov + e.deltaY * 0.03)); camera.updateProjectionMatrix(); });
+addEventListener("resize", () => { camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); renderer.setSize(innerWidth, innerHeight); });
+
+const p = new THREE.Vector3();
+renderer.setAnimationLoop(() => {
+  camera.rotation.set(pitch, yaw, 0);
+  renderer.render(scene, camera);
+  for (const h of hots) {
+    p.copy(h.v).project(camera);
+    const vis = p.z < 1 && Math.abs(p.x) < 1.2 && Math.abs(p.y) < 1.2;
+    h.el.style.display = vis ? "flex" : "none";
+    if (vis) { h.el.style.left = (p.x + 1) / 2 * innerWidth + "px"; h.el.style.top = (1 - p.y) / 2 * innerHeight + "px"; }
+  }
+});
+go("door");
+</script>
+</body>
+</html>
