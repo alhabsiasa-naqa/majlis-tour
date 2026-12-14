@@ -45,6 +45,8 @@
   .card { display:flex; flex-direction:column; align-items:center; gap:6px; padding:16px 10px; border-radius:16px;
     border:1px solid var(--line); background:#fff; color:var(--ink); text-decoration:none; }
   .card:hover { border-color:var(--walnut); }
+  .card.wide { grid-column:1 / -1; flex-direction:row; justify-content:center; gap:12px; padding:12px; text-align:start; }
+  .card.wide svg { width:40px; height:40px; flex:none; } .card.wide span { display:block; }
   .card svg { width:56px; height:56px; color:var(--walnut); }
   .card span { font-weight:700; font-size:15px; } .card small { font-size:12px; opacity:.7; line-height:1.5; }
   #bar .btn { white-space:nowrap; }
@@ -87,6 +89,10 @@
       <a class="card" href="ar.html?mode=mini">
         <svg viewBox="0 0 64 64" aria-hidden="true"><path d="M10 40 32 28l22 12-22 12z" fill="none" stroke="currentColor" stroke-width="3" stroke-linejoin="round"/><path d="M10 40v-12l22-12 22 12v12M32 28v24" fill="none" stroke="currentColor" stroke-width="3" stroke-linejoin="round"/><path d="M44 8a12 12 0 0 1 10 6" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round"/><path d="m55 8-1 6-6-1" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg>
         <span>مجسم أمامي</span><small>بدون سقف، وتقدر تدوّره</small>
+      </a>
+      <a class="card wide" href="pano.html?gyro=1">
+        <svg viewBox="0 0 64 64" aria-hidden="true"><ellipse cx="32" cy="32" rx="24" ry="10" fill="none" stroke="currentColor" stroke-width="3"/><path d="M32 8v8M32 48v8" stroke="currentColor" stroke-width="3" stroke-linecap="round"/><rect x="25" y="20" width="14" height="24" rx="3" fill="none" stroke="currentColor" stroke-width="3"/><path d="m50 24 4 8-4 8M14 24l-4 8 4 8" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        <span>التجوال المكاني 360°</span><small>للأماكن الضيقة: المشهد يتحرك مع حركة جوالك</small>
       </a>
     </div>
     <button class="btn" id="arClose">إغلاق</button>
@@ -235,7 +241,16 @@ window.__tour = { player, collide };   // inspection hook
 
 // "إدراج على الواقع" sheet with the two AR modes
 const sheet = document.getElementById("arSheet");
-document.getElementById("arOpen").onclick = e => { e.stopPropagation(); document.exitPointerLock?.(); sheet.hidden = false; };
+let prefetched = false;
+document.getElementById("arOpen").onclick = e => {
+  e.stopPropagation(); document.exitPointerLock?.(); sheet.hidden = false;
+  if (!prefetched) {   // warm the browser cache so AR starts faster on the next page
+    prefetched = true;
+    const ios = /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+    const ext = ios ? "usdz" : "glb", v = "?v=4";
+    for (const m of ["room", "mini"]) fetch(`ar/majlis_${m}.${ext}${v}`).catch(() => {});
+  }
+};
 document.getElementById("arClose").onclick = () => { sheet.hidden = true; };
 sheet.addEventListener("click", e => { if (e.target === sheet) sheet.hidden = true; });
 

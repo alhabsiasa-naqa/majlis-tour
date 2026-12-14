@@ -22,6 +22,16 @@
   .hot:hover { background:rgba(138,90,59,.85); }
   .hot small { position:absolute; top:58px; white-space:nowrap; font-size:12px; background:rgba(246,241,232,.92);
     color:var(--ink); border-radius:8px; padding:2px 8px; }
+  #gyroBtn.on { background:#8a5a3b; color:#fff; border-color:#8a5a3b; }
+  #gyroIntro { position:fixed; inset:0; z-index:20; display:flex; align-items:center; justify-content:center; background:rgba(28,25,21,.55); }
+  #gyroIntro[hidden] { display:none; }
+  #gyroIntro .card { width:min(420px,90vw); background:var(--paper); border-radius:18px; padding:22px 18px; text-align:center; line-height:1.7; }
+  #gyroIntro h3 { margin:0 0 6px; } #gyroIntro p { margin:0 0 14px; font-size:14px; }
+  #gyroIntro .btn { display:block; width:100%; margin-top:8px; padding:12px; }
+  #gyroIntro .primary { background:#8a5a3b; color:#fff; border-color:#8a5a3b; font-weight:700; }
+  .btn { white-space:nowrap; }
+  @media (max-width:520px) { #bar { gap:6px; padding-inline:10px; } #bar .btn { padding:8px 9px; font-size:12.5px; }
+    #title { padding:6px 10px; } #title b { font-size:14px; white-space:nowrap; } }
   #fade { position:fixed; inset:0; background:#f6f1e8; opacity:1; pointer-events:none; transition:opacity .35s; z-index:3; }
 </style>
 <script type="importmap">{ "imports": { "three": "./lib/three.module.js" } }</script>
@@ -30,8 +40,15 @@
 <div id="bar">
   <div id="title"><b>المجلس المصغّر · جولة 360°</b><span id="where"></span></div>
   <div class="sp"></div>
+  <button class="btn" id="gyroBtn" hidden>حركة الجوال</button>
   <a class="btn" href="index.html">التجوال الحر</a>
 </div>
+<div id="gyroIntro" hidden><div class="card">
+  <h3>التجوال المكاني 360°</h3>
+  <p>امسك الجوال قدامك ولف بجسمك أو حرّكه يمين ويسار وفوق وتحت، والمشهد يتحرك معك وكأنك واقف داخل المجلس. للانتقال لمكان ثاني في المجلس، اضغط على الدوائر.</p>
+  <button class="btn primary" id="gyroStart">ابدأ وحرّك الجوال</button>
+  <button class="btn" id="gyroSkip">التحكم بالسحب بدل الحركة</button>
+</div></div>
 <div id="fade"></div>
 <script type="module">
 import * as THREE from "three";
@@ -84,16 +101,71 @@ let drag = null;
 renderer.domElement.addEventListener("pointerdown", e => { drag = { x: e.clientX, y: e.clientY }; });
 addEventListener("pointermove", e => {
   if (!drag) return; const k = 0.0035 * (75 / camera.fov) * 0.9;
-  yaw += (e.clientX - drag.x) * k; pitch = Math.max(-1.4, Math.min(1.4, pitch + (e.clientY - drag.y) * k));
+  if (gyro.on) gyro.offset += (e.clientX - drag.x) * k;   // swipe to re-aim while the phone drives the view
+  else { yaw += (e.clientX - drag.x) * k; pitch = Math.max(-1.4, Math.min(1.4, pitch + (e.clientY - drag.y) * k)); }
   drag = { x: e.clientX, y: e.clientY };
 });
 addEventListener("pointerup", () => drag = null);
 addEventListener("wheel", e => { camera.fov = Math.max(35, Math.min(95, camera.fov + e.deltaY * 0.03)); camera.updateProjectionMatrix(); });
 addEventListener("resize", () => { camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); renderer.setSize(innerWidth, innerHeight); });
 
+// ---------------------------------------------------------------- phone motion (gyroscope / compass)
+const gyro = { on: false, alpha: 0, beta: 90, gamma: 0, offset: 0, fresh: false };
+const qDev = new THREE.Quaternion(), qWorld = new THREE.Quaternion(-Math.sqrt(0.5), 0, 0, Math.sqrt(0.5));
+const qScreen = new THREE.Quaternion(), qOff = new THREE.Quaternion(), eul = new THREE.Euler(), zee = new THREE.Vector3(0, 0, 1);
+const D = Math.PI / 180;
+function onOrient(e) {
+  if (e.alpha == null) return;
+  gyro.alpha = e.alpha; gyro.beta = e.beta; gyro.gamma = e.gamma; gyro.fresh = true;
+}
+function deviceQuat(out) {
+  const orient = (screen.orientation?.angle ?? window.orientation ?? 0) * D;
+  eul.set(gyro.beta * D, gyro.alpha * D, -gyro.gamma * D, "YXZ");
+  out.setFromEuler(eul).multiply(qWorld).multiply(qScreen.setFromAxisAngle(zee, -orient));
+  return out;
+}
+async function enableGyro() {
+  try {   // iPhone asks for permission, and only from a tap
+    if (typeof DeviceOrientationEvent !== "undefined" && DeviceOrientationEvent.requestPermission) {
+      if (await DeviceOrientationEvent.requestPermission() !== "granted") return false;
+    }
+  } catch { return false; }
+  addEventListener("deviceorientation", onOrient);
+  gyro.on = true; gyro.fresh = false; gyro.align = true;
+  document.getElementById("gyroBtn").classList.add("on");
+  return true;
+}
+function disableGyro() {
+  removeEventListener("deviceorientation", onOrient); gyro.on = false;
+  document.getElementById("gyroBtn").classList.remove("on");
+  const e = new THREE.Euler().setFromQuaternion(camera.quaternion, "YXZ"); yaw = e.y; pitch = e.x;   // keep the view where it is
+}
+const touch = matchMedia("(pointer: coarse)").matches || "ontouchstart" in window;
+const gyroBtn = document.getElementById("gyroBtn"), intro = document.getElementById("gyroIntro");
+if (touch && "DeviceOrientationEvent" in window) {
+  gyroBtn.hidden = false;
+  gyroBtn.onclick = () => gyro.on ? disableGyro() : enableGyro();
+  if (new URLSearchParams(location.search).get("gyro") === "1") intro.hidden = false;
+}
+document.getElementById("gyroStart").onclick = async () => {
+  intro.hidden = true;
+  if (!await enableGyro()) alert("ما قدرنا نستخدم حساس الحركة. تقدر تتحكم بسحب الإصبع على الشاشة.");
+};
+document.getElementById("gyroSkip").onclick = () => { intro.hidden = true; };
+
 const p = new THREE.Vector3();
 renderer.setAnimationLoop(() => {
-  camera.rotation.set(pitch, yaw, 0);
+  if (gyro.on && gyro.fresh) {
+    deviceQuat(qDev);
+    if (gyro.align) {   // first reading: keep looking where the view was (toward the window)
+      const devYaw = new THREE.Euler().setFromQuaternion(qDev, "YXZ").y;
+      gyro.offset = yaw - devYaw; gyro.align = false;
+    }
+    qOff.setFromAxisAngle(new THREE.Vector3(0, 1, 0), gyro.offset);
+    camera.quaternion.copy(qOff).multiply(qDev);
+  } else if (!gyro.on) {
+    camera.rotation.set(pitch, yaw, 0);
+  }
   renderer.render(scene, camera);
   for (const h of hots) {
     p.copy(h.v).project(camera);
