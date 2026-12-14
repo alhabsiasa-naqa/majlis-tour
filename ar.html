@@ -1,0 +1,123 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<title>المجلس المصغّر | الواقع المعزز</title>
+<style>
+  :root { --ink:#2b2520; --paper:#f6f1e8; --walnut:#8a5a3b; --line:rgba(43,37,32,.14); }
+  * { box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
+  html,body { margin:0; height:100%; overflow:hidden; background:var(--paper); color:var(--ink);
+    font-family:"Noto Kufi Arabic","Noto Sans Arabic","Segoe UI",Tahoma,sans-serif; }
+  model-viewer { width:100%; height:100%; background:linear-gradient(#f6f1e8,#e6dccb);
+    --poster-color:transparent; --progress-bar-color:var(--walnut); }
+  #bar { position:fixed; inset:0 0 auto 0; display:flex; align-items:center; gap:10px; padding:12px 16px;
+    padding-top:max(12px, env(safe-area-inset-top)); z-index:5; pointer-events:none; }
+  #title { pointer-events:auto; background:rgba(246,241,232,.92); border:1px solid var(--line); border-radius:12px; padding:8px 14px; }
+  #title b { display:block; font-size:16px; } #title span { font-size:12px; opacity:.7; }
+  .sp { flex:1; }
+  .btn { pointer-events:auto; border:1px solid var(--line); background:rgba(246,241,232,.92); color:var(--ink);
+    border-radius:12px; padding:10px 14px; font:inherit; font-size:14px; cursor:pointer; text-decoration:none; }
+  /* slotted into model-viewer: stays visible inside WebXR AR on Android */
+  #arBtn { position:absolute; left:50%; bottom:calc(96px + env(safe-area-inset-bottom)); transform:translateX(-50%);
+    border:0; border-radius:28px; padding:14px 26px; font:inherit; font-size:16px; font-weight:700;
+    background:var(--walnut); color:#fff; box-shadow:0 6px 20px rgba(0,0,0,.25); cursor:pointer; }
+  #rot { position:absolute; left:50%; bottom:calc(24px + env(safe-area-inset-bottom)); transform:translateX(-50%);
+    display:flex; gap:10px; }
+  #rot button { width:56px; height:56px; border-radius:50%; border:1px solid var(--line); font-size:22px;
+    background:rgba(246,241,232,.95); color:var(--ink); cursor:pointer; box-shadow:0 2px 10px rgba(0,0,0,.2); }
+  #rot button.on { background:var(--walnut); color:#fff; }
+  body.room #rot { display:none; }
+  #tip { position:absolute; top:calc(84px + env(safe-area-inset-top)); left:50%; transform:translateX(-50%);
+    width:min(92vw,520px); font-size:13px; line-height:1.7; background:rgba(246,241,232,.94);
+    border:1px solid var(--line); border-radius:12px; padding:10px 14px; text-align:center; }
+  #noar { display:none; color:#8a3b3b; }
+  .btn, #title b { white-space:nowrap; }
+  @media (max-width:520px) {
+    #bar { padding-inline:10px; gap:6px; } #title { padding:6px 10px; } #title b { font-size:14px; }
+    #title span { font-size:11px; } .btn { padding:8px 10px; font-size:12.5px; }
+    #tip { top:calc(70px + env(safe-area-inset-top)); font-size:12.5px; line-height:1.6; padding:8px 12px; }
+  }
+  model-viewer[ar-status="session-started"] #tip, model-viewer[ar-status="session-started"] #arBtn { display:none; }
+</style>
+<script type="module">
+  import "./lib/model-viewer.min.js";
+  // geometry is meshopt-compressed; decoder is served locally (no external CDN)
+  customElements.get("model-viewer").meshoptDecoderLocation = new URL("./lib/meshopt_decoder.js", location.href).href;
+</script>
+</head>
+<body>
+<div id="bar">
+  <div id="title"><b>المجلس المصغّر · الواقع المعزز</b><span id="sub"></span></div>
+  <div class="sp"></div>
+  <a class="btn" href="index.html">رجوع للجولة</a>
+</div>
+
+<model-viewer id="mv" ar ar-modes="webxr scene-viewer quick-look" ar-placement="floor"
+  camera-controls touch-action="pan-y" interaction-prompt="none" shadow-intensity="0"
+  tone-mapping="linear" exposure="1" environment-image="neutral" loading="eager"
+  alt="مجسم المجلس المصغّر">
+  <button slot="ar-button" id="arBtn">ابدأ الواقع المعزز</button>
+  <div id="tip"><span id="tiptext"></span><div id="noar">هذا الجهاز أو المتصفح ما يدعم الواقع المعزز. افتح الرابط من الجوال (Safari في الآيفون، أو Chrome في أندرويد).</div></div>
+  <div id="rot">
+    <button id="rl" title="تدوير لليسار">⟲</button>
+    <button id="auto" title="تدوير تلقائي">↻</button>
+    <button id="rr" title="تدوير لليمين">⟳</button>
+  </div>
+</model-viewer>
+
+<script type="module">
+const mode = new URLSearchParams(location.search).get("mode") === "room" ? "room" : "mini";
+const mv = document.getElementById("mv");
+const V = "?v=3";   // bump when the models are re-exported so phones don't keep a cached copy
+document.body.classList.add(mode);
+if (mode === "room") {
+  // 1:1 room with ceiling: fixed scale so it stays true to size while you walk inside it
+  mv.src = "ar/majlis_room.glb" + V;
+  mv.iosSrc = "ar/majlis_room.usdz" + V;      // ready-made for iPhone AR Quick Look
+  mv.setAttribute("ar-scale", "fixed");
+  mv.cameraOrbit = "20deg 65deg auto";
+  document.getElementById("sub").textContent = "داخل الغرفة · بالمقاس الحقيقي";
+  document.getElementById("tiptext").innerHTML =
+    "اضغط «ابدأ الواقع المعزز»، ووجّه الكاميرا للأرض وحرّكها ببطء لين يتعرف عليها. " +
+    "بتثبت الغرفة بمقاسها الحقيقي ٤×٦ م أمامك، وبابها مقابلك. <b>امشِ وادخل من الباب، وحرّك الجوال</b> وكأنك داخلها، والغرفة تبقى ثابتة مكانها. " +
+    "الأفضل تكون في مساحة فاضية.";
+} else {
+  // 1:15 dollhouse without ceiling, placed on the floor (or a table) in front of you
+  mv.src = "ar/majlis_mini.glb" + V;
+  mv.iosSrc = "ar/majlis_mini.usdz" + V;
+  mv.setAttribute("ar-scale", "auto");
+  mv.cameraOrbit = "15deg 38deg auto";
+  document.getElementById("sub").textContent = "مجسم أمامك بدون سقف · مقياس ١:١٥";
+  document.getElementById("tiptext").innerHTML =
+    "اضغط «ابدأ الواقع المعزز»، ووجّه الكاميرا للأرض أو للطاولة لين يتعرف عليها، والمجسم بيثبت أمامك. " +
+    "<b>للتدوير:</b> الأزرار تحت (أندرويد)، أو لف بإصبعين على الشاشة (الآيفون وأندرويد). وتقدر تكبّره وتصغّره بالقرص بإصبعين.";
+}
+
+// rotation without walking around: yaw steps + continuous turntable (works in WebXR AR and in the 3D preview)
+// In AR the model itself turns (orientation); in the 3D preview the camera orbits instead, because
+// model-viewer 4.4 throws on orientation changes outside an AR session and then skips the redraw.
+let yaw = 0, spin = false, last = 0, inAR = false;
+mv.addEventListener("ar-status", e => { inAR = e.detail.status === "session-started"; if (inAR) mv.orientation = `0deg 0deg ${yaw}deg`; });
+function turn(deg) {
+  yaw = (yaw + deg) % 360;
+  if (inAR) { mv.orientation = `0deg 0deg ${yaw}deg`; return; }
+  const o = mv.getCameraOrbit();
+  mv.cameraOrbit = `${o.theta * 180 / Math.PI - deg}deg ${o.phi * 180 / Math.PI}deg ${o.radius}m`;
+  if (Math.abs(deg) < 5) mv.jumpCameraToGoal();
+}
+document.getElementById("rl").onclick = e => { e.stopPropagation(); turn(30); };
+document.getElementById("rr").onclick = e => { e.stopPropagation(); turn(-30); };
+const autoBtn = document.getElementById("auto");
+autoBtn.onclick = e => { e.stopPropagation(); spin = !spin; autoBtn.classList.toggle("on", spin); last = 0; };
+(function loop(t) {
+  if (spin) { if (last) turn((t - last) * 0.012); last = t; }      // ~12 deg/s turntable
+  requestAnimationFrame(loop);
+})(0);
+
+mv.addEventListener("load", () => {
+  if (!mv.canActivateAR) document.getElementById("noar").style.display = "block";
+});
+</script>
+</body>
+</html>

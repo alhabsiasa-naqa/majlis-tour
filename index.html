@@ -36,6 +36,20 @@
   #knob { position:absolute; left:40px; top:40px; width:40px; height:40px; border-radius:50%;
     background:rgba(246,241,232,.9); }
   body.touch #joy { display:block; } body.touch #help .desk { display:none; } body:not(.touch) #help .mob { display:none; }
+  #arSheet { position:fixed; inset:0; z-index:30; background:rgba(28,25,21,.45); display:flex; align-items:flex-end; justify-content:center; }
+  #arSheet[hidden] { display:none; }
+  .sheet { width:min(560px,100%); background:var(--paper); border-radius:20px 20px 0 0; padding:18px 18px calc(18px + env(safe-area-inset-bottom));
+    display:flex; flex-direction:column; gap:14px; text-align:center; }
+  .sheet > b { font-size:17px; }
+  .cards { display:grid; grid-template-columns:1fr 1fr; gap:12px; }
+  .card { display:flex; flex-direction:column; align-items:center; gap:6px; padding:16px 10px; border-radius:16px;
+    border:1px solid var(--line); background:#fff; color:var(--ink); text-decoration:none; }
+  .card:hover { border-color:var(--walnut); }
+  .card svg { width:56px; height:56px; color:var(--walnut); }
+  .card span { font-weight:700; font-size:15px; } .card small { font-size:12px; opacity:.7; line-height:1.5; }
+  #bar .btn { white-space:nowrap; }
+  @media (max-width:520px) { #bar { gap:6px; padding-inline:10px; } #bar .btn { padding:8px 9px; font-size:12.5px; }
+    #title { padding:6px 10px; } #title b { font-size:14px; white-space:nowrap; } #title span { display:none; } }
   #VRButton { position:static !important; transform:none !important; left:auto !important; bottom:auto !important;
     width:auto !important; padding:10px 14px !important; border-radius:12px !important; font:inherit !important;
     font-size:14px !important; background:rgba(43,37,32,.85) !important; opacity:1 !important; pointer-events:auto; }
@@ -59,7 +73,24 @@
   <div id="title"><b>المجلس المصغّر</b><span>مجلس الرجال · جولة افتراضية</span></div>
   <div class="sp"></div>
   <span id="vrslot"></span>
+  <button class="btn" id="arOpen">إدراج على الواقع</button>
   <a class="btn" href="pano.html">جولة 360°</a>
+</div>
+<div id="arSheet" hidden>
+  <div class="sheet">
+    <b>إدراج على الواقع</b>
+    <div class="cards">
+      <a class="card" href="ar.html?mode=room">
+        <svg viewBox="0 0 64 64" aria-hidden="true"><path d="M8 26 32 10l24 16v28H8z" fill="none" stroke="currentColor" stroke-width="3" stroke-linejoin="round"/><rect x="26" y="36" width="12" height="18" fill="none" stroke="currentColor" stroke-width="3"/><circle cx="32" cy="27" r="4" fill="currentColor"/></svg>
+        <span>داخل الغرفة</span><small>بالمقاس الحقيقي، وتمشي فيها بالجوال</small>
+      </a>
+      <a class="card" href="ar.html?mode=mini">
+        <svg viewBox="0 0 64 64" aria-hidden="true"><path d="M10 40 32 28l22 12-22 12z" fill="none" stroke="currentColor" stroke-width="3" stroke-linejoin="round"/><path d="M10 40v-12l22-12 22 12v12M32 28v24" fill="none" stroke="currentColor" stroke-width="3" stroke-linejoin="round"/><path d="M44 8a12 12 0 0 1 10 6" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round"/><path d="m55 8-1 6-6-1" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        <span>مجسم أمامي</span><small>بدون سقف، وتقدر تدوّره</small>
+      </a>
+    </div>
+    <button class="btn" id="arClose">إغلاق</button>
+  </div>
 </div>
 <div id="help">
   <span class="desk">انقر على المشهد ثم تحرك بـ W A S D أو الأسهم، وحرّك الماوس للنظر · Esc للخروج</span>
@@ -201,6 +232,12 @@ function collide(nx, ny) {
 }
 
 window.__tour = { player, collide };   // inspection hook
+
+// "إدراج على الواقع" sheet with the two AR modes
+const sheet = document.getElementById("arSheet");
+document.getElementById("arOpen").onclick = e => { e.stopPropagation(); document.exitPointerLock?.(); sheet.hidden = false; };
+document.getElementById("arClose").onclick = () => { sheet.hidden = true; };
+sheet.addEventListener("click", e => { if (e.target === sheet) sheet.hidden = true; });
 
 // ---------------------------------------------------------------- XR controllers (left stick move, right stick snap turn)
 let snapReady = true;
