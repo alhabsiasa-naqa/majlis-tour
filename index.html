@@ -106,7 +106,34 @@
   #VRButton { position:static !important; transform:none !important; left:auto !important; bottom:auto !important;
     width:auto !important; padding:10px 14px !important; border-radius:12px !important; font:inherit !important;
     font-size:14px !important; background:rgba(43,37,32,.85) !important; opacity:1 !important; pointer-events:auto; }
+  /* ---- 3D overview (dollhouse of the ground floor) ---- */
+  body.ov #bar, body.ov #help, body.ov #joy { display:none !important; }
+  #ovUI { position:fixed; inset:0; z-index:8; pointer-events:none; display:none; }
+  body.ov #ovUI { display:block; }
+  .ov-head { position:absolute; top:max(14px,env(safe-area-inset-top)); right:16px; left:16px; display:flex; align-items:center;
+    justify-content:space-between; gap:10px; }
+  .ov-card { pointer-events:auto; background:rgba(255,253,249,.88); border:1px solid rgba(43,37,32,.1); border-radius:14px;
+    padding:9px 14px; backdrop-filter:blur(8px); box-shadow:0 6px 20px rgba(60,45,30,.08); }
+  .ov-card b { display:block; font-size:15px; } .ov-card span { font-size:12px; color:#6b6056; }
+  .ov-brand { height:30px; width:auto; display:block; }
+  #ovPin { position:absolute; left:0; top:0; pointer-events:auto; cursor:pointer; border:0; background:none; padding:0;
+    display:flex; flex-direction:column; align-items:center; font:inherit; color:#2b2520; transform:translate(-50%,-100%); }
+  #ovPin .bub { background:#fff; border-radius:14px; padding:8px 14px; box-shadow:0 8px 24px rgba(220,102,54,.25), 0 1px 0 rgba(0,0,0,.05);
+    border:1.5px solid #DC6636; text-align:center; white-space:nowrap; animation:bob 2.4s ease-in-out infinite; }
+  #ovPin .bub b { display:block; font-size:14px; } #ovPin .bub small { font-size:12px; color:#DC6636; font-weight:700; }
+  #ovPin .stem { width:2px; height:26px; background:linear-gradient(#DC6636,rgba(220,102,54,0)); }
+  #ovPin .dot { width:12px; height:12px; border-radius:50%; background:#DC6636; position:relative; margin-top:-2px; }
+  #ovPin .dot::after { content:""; position:absolute; inset:-8px; border-radius:50%; border:2px solid #DC6636; animation:ping 1.6s ease-out infinite; }
+  @keyframes ping { from { transform:scale(.4); opacity:1; } to { transform:scale(1.8); opacity:0; } }
+  @keyframes bob { 50% { transform:translateY(-5px); } }
+  .ov-lbl { position:absolute; left:0; top:0; transform:translate(-50%,-50%); font-size:11.5px; color:rgba(70,60,50,.55);
+    white-space:nowrap; text-shadow:0 0 6px rgba(255,255,255,.9); }
+  .ov-tip { position:absolute; bottom:max(16px,env(safe-area-inset-bottom)); left:50%; transform:translateX(-50%); font-size:12.5px;
+    color:#5b5148; background:rgba(255,253,249,.85); border-radius:10px; padding:7px 12px; white-space:nowrap; }
+  #fade { position:fixed; inset:0; z-index:15; background:#f6f1e8; opacity:0; pointer-events:none; transition:opacity .35s; }
+  @media (max-width:520px) { .ov-lbl { font-size:10px; } .ov-brand { height:24px; } }
 </style>
+<script src="./lib/meshopt_decoder.js"></script>
 <script type="importmap">
 { "imports": {
     "three": "./lib/three.module.js",
@@ -133,10 +160,22 @@
   <a class="cta" href="tel:95151661">لعرض عقارك بهذه التقنية المتقدمة تواصل معنا <b dir="ltr">☎ 9515 1661</b></a>
 </div>
 
+<div id="ovUI">
+  <div class="ov-head">
+    <div class="ov-card"><b>مخطط الدور الأرضي</b><span>اضغط على المجلس المصغّر لمعاينته</span></div>
+    <div class="ov-card"><img class="ov-brand" src="brand/makaseb-logo.svg" alt="مكاسب العالمية"></div>
+  </div>
+  <div id="ovLabels"></div>
+  <button id="ovPin" aria-label="معاينة المجلس المصغّر"><span class="bub"><b>المجلس المصغّر</b><small>اضغط للمعاينة</small></span><span class="stem"></span><span class="dot"></span></button>
+  <div class="ov-tip">اسحب للتدوير · قرّب بإصبعين أو بعجلة الماوس</div>
+</div>
+<div id="fade"></div>
+
 <div id="bar">
   <div id="title"><b>المجلس المصغّر</b><span>مجلس الرجال · جولة افتراضية</span></div>
   <div class="sp"></div>
   <span id="vrslot"></span>
+  <button class="btn" id="ovBack">المخطط</button>
   <button class="btn" id="arOpen">إدراج على الواقع</button>
   <a class="btn" href="pano.html">جولة 360°</a>
 </div>
@@ -170,6 +209,8 @@
 import * as THREE from "three";
 import { VRButton } from "three/addons/webxr/VRButton.js";
 import { SparkRenderer, SplatMesh } from "@sparkjsdev/spark";
+import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
+import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 
 const SPLAT_URL = "./splat/majlis.spz";
 const EYE = 1.6, RADIUS = 0.22, SPEED = 1.4;
@@ -214,44 +255,171 @@ addEventListener("resize", () => {
   renderer.setSize(innerWidth, innerHeight);
 });
 
+// ---------------------------------------------------------------- 3D overview: faded ground floor + the coloured majlis
+let mode = "ov";                                     // "ov" (overview) | "tour"
+let warm = 0, warmDone = null;                       // splat frames rendered under the loader so the first tour frame is instant
+document.body.classList.add("ov");
+renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+const ov = { scene: new THREE.Scene(), cam: new THREE.PerspectiveCamera(32, innerWidth / innerHeight, 0.5, 600) };
+ov.scene.background = new THREE.Color(0xf1ebe1);
+ov.scene.add(new THREE.HemisphereLight(0xffffff, 0xd8cdbd, 1.9));
+const sun = new THREE.DirectionalLight(0xfff4e6, 2.2);
+sun.position.set(-18, 40, 26); sun.castShadow = true;
+sun.shadow.mapSize.set(2048, 2048); sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.03; sun.shadow.radius = 4;
+Object.assign(sun.shadow.camera, { left: -40, right: 40, top: 30, bottom: -30, near: 1, far: 120 });
+ov.scene.add(sun, sun.target);
+const ground = new THREE.Mesh(new THREE.PlaneGeometry(400, 400), new THREE.ShadowMaterial({ opacity: 0.12 }));
+ground.rotation.x = -Math.PI / 2; ground.position.y = -0.62; ground.receiveShadow = true; ov.scene.add(ground);
+const controls = new OrbitControls(ov.cam, renderer.domElement);
+Object.assign(controls, { enableDamping: true, dampingFactor: 0.08, enablePan: false, minDistance: 12, maxDistance: 140,
+  minPolarAngle: 0.25, maxPolarAngle: 1.2, rotateSpeed: 0.6 });
+let hall = null, hallGroup = null, frame = null, idle = true, idleT = 0, baseAz = 0;
+controls.addEventListener("start", () => { idle = false; });
+const ovPin = document.getElementById("ovPin"), ovLabels = document.getElementById("ovLabels"), fade = document.getElementById("fade");
+const labelEls = [];
+
+function frameView() {                               // fit the house (landscape) or the hall's wing (portrait)
+  const portrait = innerWidth < innerHeight;
+  const tgt = portrait ? new THREE.Vector3(hall.x + 1.5, 0, hall.z + 3) : new THREE.Vector3(29, 0, -17.5);
+  const span = portrait ? 34 : 60;
+  const hf = 2 * Math.atan(Math.tan(THREE.MathUtils.degToRad(ov.cam.fov) / 2) * ov.cam.aspect);
+  const dist = (span / 2) / Math.tan(hf / 2) * 1.05;
+  controls.target.copy(tgt);
+  const az = -0.35, pol = 0.92;                     // from the south, a little east, ~53 deg down
+  ov.cam.position.set(tgt.x + dist * Math.sin(pol) * Math.sin(az), dist * Math.cos(pol), tgt.z + dist * Math.sin(pol) * Math.cos(az));
+  controls.update(); baseAz = controls.getAzimuthalAngle();
+}
+
+async function buildOverview(houseBuf, miniBuf, info) {
+  const gl = new GLTFLoader(); gl.setMeshoptDecoder(window.MeshoptDecoder);
+  const [house, mini] = await Promise.all([gl.parseAsync(houseBuf, "./overview/"), gl.parseAsync(miniBuf, "./ar/")]);
+  house.scene.traverse(o => { if (o.isMesh) {
+    o.castShadow = o.receiveShadow = true;
+    if (o.material.transparent) { o.castShadow = false; o.material.depthWrite = false; o.renderOrder = 2; }
+  } });
+  ov.scene.add(house.scene);
+  hall = info.hall;
+  hallGroup = mini.scene; hallGroup.scale.setScalar(15); hallGroup.position.set(hall.x, 0, hall.z);
+  hallGroup.traverse(o => { if (o.isMesh) o.castShadow = true; });
+  ov.scene.add(hallGroup);
+  // pulsing brand-coloured frame on the hall's section cut
+  frame = new THREE.Group();
+  const fm = new THREE.MeshBasicMaterial({ color: 0xDC6636, transparent: true, opacity: 0.9 });
+  const W = hall.w + 0.45, D = hall.d + 0.45, t = 0.09, y = hall.cut + 0.03;
+  for (const [w, d, x, z] of [[W, t, 0, -D / 2], [W, t, 0, D / 2], [t, D, -W / 2, 0], [t, D, W / 2, 0]]) {
+    const m = new THREE.Mesh(new THREE.BoxGeometry(w, 0.04, d), fm); m.position.set(x, y, z); frame.add(m);
+  }
+  frame.position.set(hall.x, 0, hall.z); ov.scene.add(frame);
+  for (const l of info.labels) {
+    const e = document.createElement("div"); e.className = "ov-lbl"; e.textContent = l.name; ovLabels.appendChild(e);
+    labelEls.push([e, new THREE.Vector3(l.x, 0.1, l.z)]);
+  }
+  ov.cam.aspect = innerWidth / innerHeight; ov.cam.updateProjectionMatrix(); frameView();
+}
+
+const _v = new THREE.Vector3();
+function place(el, p) {
+  _v.copy(p).project(ov.cam);
+  const vis = _v.z < 1 && Math.abs(_v.x) < 1.1 && Math.abs(_v.y) < 1.1;
+  el.style.display = vis ? "" : "none";
+  if (vis) el.style.transform = `translate(${(_v.x + 1) / 2 * innerWidth}px,${(1 - _v.y) / 2 * innerHeight}px) translate(-50%,-50%)`;
+}
+function renderOverview(dt) {
+  if (!hall) return;
+  if (idle) { idleT += dt; const a = baseAz + Math.sin(idleT * 0.22) * 0.14;
+    const off = ov.cam.position.clone().sub(controls.target), r = Math.hypot(off.x, off.z);
+    ov.cam.position.set(controls.target.x + r * Math.sin(a), ov.cam.position.y, controls.target.z + r * Math.cos(a)); }
+  controls.update();
+  frame.children[0].material.opacity = 0.55 + 0.4 * Math.sin(performance.now() / 400);
+  _v.set(hall.x, hall.cut + 0.3, hall.z).project(ov.cam);
+  ovPin.style.transform = `translate(${(_v.x + 1) / 2 * innerWidth}px,${(1 - _v.y) / 2 * innerHeight}px) translate(-50%,-100%)`;
+  for (const [e, p] of labelEls) place(e, p);
+  renderer.render(ov.scene, ov.cam);
+}
+
+// tap / click on the hall (or the pin) -> fly in, then open the walk-through
+const ray = new THREE.Raycaster(), ndc = new THREE.Vector2();
+let down = null, flying = false;
+renderer.domElement.addEventListener("pointerdown", e => { if (mode === "ov") down = { x: e.clientX, y: e.clientY }; });
+renderer.domElement.addEventListener("pointerup", e => {
+  if (mode !== "ov" || !down || !hallGroup) return;
+  const moved = Math.hypot(e.clientX - down.x, e.clientY - down.y); down = null;
+  if (moved > 8) return;
+  ndc.set(e.clientX / innerWidth * 2 - 1, -(e.clientY / innerHeight) * 2 + 1); ray.setFromCamera(ndc, ov.cam);
+  if (ray.intersectObject(hallGroup, true).length) enterTour();
+});
+ovPin.onclick = () => enterTour();
+renderer.domElement.style.cursor = "grab";
+
+function enterTour() {
+  if (flying || !hall) return; flying = true; idle = false;
+  const p0 = ov.cam.position.clone(), t0 = controls.target.clone();
+  const t1 = new THREE.Vector3(hall.x, 1.2, hall.z), p1 = new THREE.Vector3(hall.x, 7.5, hall.z + 7.5);   // above the door, looking in
+  const start = performance.now(), dur = 1100;
+  (function step() {
+    const k = Math.min(1, (performance.now() - start) / dur), e = k < .5 ? 4 * k * k * k : 1 - Math.pow(-2 * k + 2, 3) / 2;
+    ov.cam.position.lerpVectors(p0, p1, e); controls.target.lerpVectors(t0, t1, e);
+    if (k > 0.72) fade.style.opacity = 1;
+    if (k < 1) requestAnimationFrame(step);
+    else setTimeout(() => {
+      mode = "tour"; document.body.classList.remove("ov"); controls.enabled = false; renderer.domElement.style.cursor = "";
+      Object.assign(player, { x: 2.0, y: 0.55, yaw: 0, pitch: -0.05 });
+      fade.style.opacity = 0; flying = false;
+      const h = document.getElementById("help"); h.style.opacity = 1; setTimeout(() => h.style.opacity = 0, 9000);
+    }, 380);
+  })();
+}
+function backToOverview() {
+  document.exitPointerLock?.(); fade.style.opacity = 1;
+  setTimeout(() => { mode = "ov"; document.body.classList.add("ov"); controls.enabled = true; renderer.domElement.style.cursor = "grab";
+    idle = true; idleT = 0; frameView(); fade.style.opacity = 0; }, 360);
+}
+document.getElementById("ovBack").onclick = e => { e.stopPropagation(); backToOverview(); };
+addEventListener("resize", () => { ov.cam.aspect = innerWidth / innerHeight; ov.cam.updateProjectionMatrix(); if (hall && idle) frameView(); });
+
 // ---------------------------------------------------------------- loading with progress
 const fill = document.getElementById("fill"), pct = document.getElementById("pct");
 function setPct(p) { const v = Math.round(p * 100); fill.style.width = v + "%"; pct.textContent = v.toLocaleString("ar-EG") + "٪"; }
-async function fetchWithProgress(url) {
+const prog = {};                                    // bytes per file -> one combined bar
+function bump() { let g = 0, t = 0; for (const k in prog) { g += prog[k][0]; t += prog[k][1]; } if (t) setPct(Math.min(g / t, 0.99)); }
+async function fetchWithProgress(url, guess) {
   const res = await fetch(url);
   if (!res.ok) throw new Error(res.status + " " + url);
-  const total = +res.headers.get("content-length") || 0;
+  const total = +res.headers.get("content-length") || guess;
+  prog[url] = [0, total]; bump();
   const reader = res.body.getReader(); const chunks = []; let got = 0;
   for (;;) {
     const { done, value } = await reader.read(); if (done) break;
-    chunks.push(value); got += value.length;
-    if (total) setPct(Math.min(got / total, 0.99));
+    chunks.push(value); got += value.length; prog[url][0] = got; bump();
   }
   const out = new Uint8Array(got); let o = 0; for (const c of chunks) { out.set(c, o); o += c.length; }
   return out;
 }
+(async () => {                                       // not awaited: the render loop below must start first
 try {
-  const bytes = await fetchWithProgress(SPLAT_URL);
+  const [bytes, houseB, miniB, info] = await Promise.all([
+    fetchWithProgress(SPLAT_URL, 24.5e6), fetchWithProgress("./overview/house.glb", 1.2e6),
+    fetchWithProgress("./ar/majlis_mini.glb", 7e6), fetch("./overview/house.json").then(r => r.json())]);
   const splat = new SplatMesh({ fileBytes: bytes, fileName: "majlis.spz" });
   splat.rotation.x = -Math.PI / 2;
   scene.add(splat);
-  await splat.initialized;
-  setPct(1);
+  await Promise.all([splat.initialized, buildOverview(houseB.buffer, miniB.buffer, info)]);
+  setPct(1); warm = 12; await new Promise(r => warmDone = r);
   const L = document.getElementById("loader");
   const wait = Math.max(0, 1600 - performance.now());          // let the logo intro finish at least once
   setTimeout(() => { L.style.opacity = 0; L.style.pointerEvents = "none"; setTimeout(() => L.remove(), 750); }, wait);
-  setTimeout(() => document.getElementById("help").style.opacity = 0, 9000);
 } catch (e) {
   document.getElementById("ldmsg").textContent = "تعذّر تحميل المشهد. جرّب جولة 360° من الزر أعلاه.";
   console.error(e);
 }
+})();
 
 // ---------------------------------------------------------------- input
 const keys = new Set();
 addEventListener("keydown", e => keys.add(e.code));
 addEventListener("keyup", e => keys.delete(e.code));
 const cvs = renderer.domElement;
-cvs.addEventListener("click", () => { if (!isTouch && !renderer.xr.isPresenting) cvs.requestPointerLock?.(); });
+cvs.addEventListener("click", () => { if (mode === "tour" && !isTouch && !renderer.xr.isPresenting) cvs.requestPointerLock?.(); });
 addEventListener("mousemove", e => {
   if (document.pointerLockElement === cvs) look(e.movementX, e.movementY, 0.0022);
 });
@@ -261,7 +429,7 @@ function look(dx, dy, k) {
 }
 // drag-to-look (touch, or mouse without pointer lock)
 let drag = null;
-cvs.addEventListener("pointerdown", e => { if (e.pointerType !== "mouse" || !cvs.requestPointerLock) drag = { id: e.pointerId, x: e.clientX, y: e.clientY }; });
+cvs.addEventListener("pointerdown", e => { if (mode !== "tour") return; if (e.pointerType !== "mouse" || !cvs.requestPointerLock) drag = { id: e.pointerId, x: e.clientX, y: e.clientY }; });
 cvs.addEventListener("pointermove", e => {
   if (!drag || drag.id !== e.pointerId) return;
   look(e.clientX - drag.x, e.clientY - drag.y, 0.005); drag.x = e.clientX; drag.y = e.clientY;
@@ -301,7 +469,7 @@ function collide(nx, ny) {
   return [nx, ny];
 }
 
-window.__tour = { player, collide };   // inspection hook
+window.__tour = { player, collide, ov, controls, enterTour };   // inspection hook
 
 // "إدراج على الواقع" sheet with the two AR modes
 const sheet = document.getElementById("arSheet");
@@ -338,6 +506,11 @@ function xrInput() {
 const clock = new THREE.Clock();
 renderer.setAnimationLoop(() => {
   const dt = Math.min(clock.getDelta(), 0.05);
+  if (mode === "ov" && !renderer.xr.isPresenting) {
+    if (warm > 0) { if (--warm === 0) warmDone?.(); rig.position.set(2, EYE, -0.55); camera.rotation.set(-0.05, 0, 0); renderer.render(scene, camera); }
+    else renderOverview(dt);
+    return;
+  }
   let f = 0, s = 0;
   if (keys.has("KeyW") || keys.has("ArrowUp")) f += 1;
   if (keys.has("KeyS") || keys.has("ArrowDown")) f -= 1;
