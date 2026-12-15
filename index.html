@@ -264,28 +264,28 @@ const ov = { scene: new THREE.Scene(), cam: new THREE.PerspectiveCamera(32, inne
 ov.scene.background = new THREE.Color(0xf1ebe1);
 ov.scene.add(new THREE.HemisphereLight(0xffffff, 0xd8cdbd, 1.9));
 const sun = new THREE.DirectionalLight(0xfff4e6, 2.2);
-sun.position.set(-18, 40, 26); sun.castShadow = true;
+sun.position.set(-8, 40, 6); sun.castShadow = true;
 sun.shadow.mapSize.set(2048, 2048); sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.03; sun.shadow.radius = 4;
-Object.assign(sun.shadow.camera, { left: -40, right: 40, top: 30, bottom: -30, near: 1, far: 120 });
-ov.scene.add(sun, sun.target);
+Object.assign(sun.shadow.camera, { left: -20, right: 20, top: 16, bottom: -16, near: 1, far: 120 });
+sun.target.position.set(10, 0, -19.5); ov.scene.add(sun, sun.target);
 const ground = new THREE.Mesh(new THREE.PlaneGeometry(400, 400), new THREE.ShadowMaterial({ opacity: 0.12 }));
 ground.rotation.x = -Math.PI / 2; ground.position.y = -0.62; ground.receiveShadow = true; ov.scene.add(ground);
 const controls = new OrbitControls(ov.cam, renderer.domElement);
-Object.assign(controls, { enableDamping: true, dampingFactor: 0.08, enablePan: false, minDistance: 12, maxDistance: 140,
+Object.assign(controls, { enableDamping: true, dampingFactor: 0.08, enablePan: false, minDistance: 6, maxDistance: 70,
   minPolarAngle: 0.25, maxPolarAngle: 1.2, rotateSpeed: 0.6 });
-let hall = null, hallGroup = null, frame = null, idle = true, idleT = 0, baseAz = 0;
+let hall = null, crop = null, hallGroup = null, frame = null, idle = true, idleT = 0, baseAz = 0;
 controls.addEventListener("start", () => { idle = false; });
 const ovPin = document.getElementById("ovPin"), ovLabels = document.getElementById("ovLabels"), fade = document.getElementById("fade");
 const labelEls = [];
 
 function frameView() {                               // fit the house (landscape) or the hall's wing (portrait)
-  const portrait = innerWidth < innerHeight;
-  const tgt = portrait ? new THREE.Vector3(hall.x + 1.5, 0, hall.z + 3) : new THREE.Vector3(29, 0, -17.5);
-  const span = portrait ? 34 : 60;
+  const portrait = innerWidth < innerHeight, c = crop;
+  const tgt = portrait ? new THREE.Vector3(hall.x - 1.5, 0, hall.z - 0.5) : new THREE.Vector3((c.x0 + c.x1) / 2, 0, (c.z0 + c.z1) / 2 + 1);
+  const span = portrait ? 17 : (c.x1 - c.x0) * 1.3;
   const hf = 2 * Math.atan(Math.tan(THREE.MathUtils.degToRad(ov.cam.fov) / 2) * ov.cam.aspect);
   const dist = (span / 2) / Math.tan(hf / 2) * 1.05;
   controls.target.copy(tgt);
-  const az = -0.35, pol = 0.92;                     // from the south, a little east, ~53 deg down
+  const az = -0.3, pol = 0.66;                      // from the south-west, steep enough to see over the walls
   ov.cam.position.set(tgt.x + dist * Math.sin(pol) * Math.sin(az), dist * Math.cos(pol), tgt.z + dist * Math.sin(pol) * Math.cos(az));
   controls.update(); baseAz = controls.getAzimuthalAngle();
 }
@@ -298,7 +298,7 @@ async function buildOverview(houseBuf, miniBuf, info) {
     if (o.material.transparent) { o.castShadow = false; o.material.depthWrite = false; o.renderOrder = 2; }
   } });
   ov.scene.add(house.scene);
-  hall = info.hall;
+  hall = info.hall; crop = info.crop;
   hallGroup = mini.scene; hallGroup.scale.setScalar(15); hallGroup.position.set(hall.x, 0, hall.z);
   hallGroup.traverse(o => { if (o.isMesh) o.castShadow = true; });
   ov.scene.add(hallGroup);
